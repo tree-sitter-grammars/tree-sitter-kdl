@@ -3,19 +3,9 @@ name: CI
 on:
   push:
     branches: [master]
-    paths:
-      - grammar.js
-      - src/**
-      - test/**
-      - bindings/**
-      - binding.gyp
   pull_request:
-    paths:
-      - grammar.js
-      - src/**
-      - test/**
-      - bindings/**
-      - binding.gyp
+    branches: [master]
+  workflow_dispatch:
 
 concurrency:
   group: ${{github.workflow}}-${{github.ref}}
@@ -28,18 +18,73 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-26]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      - name: Set up repository
+        uses: actions/checkout@v7
+
       - name: Set up tree-sitter
         uses: tree-sitter/setup-action/cli@v2
-        with:
-          tree-sitter-ref: v0.27.0
+
       - name: Run tests
         uses: tree-sitter/parser-test-action@v3
+
+      - name: Set up examples (kdl)
+        uses: actions/checkout@v7
         with:
-          test-rust: true
+          repository: kdl-org/kdl
+          ref: 6feeccc491808fe0b5425a18aa7ab4a8ac435e55
+          path: examples/kdl
+
+      - name: Set up examples (kdl-rs)
+        uses: actions/checkout@v7
+        with:
+          repository: kdl-org/kdl-rs
+          ref: 8c028e5ea189470f07c5c848ab778f3d63ba89ab
+          path: examples/kdl-rs
+
+      - name: Set up examples (kdljs)
+        uses: actions/checkout@v7
+        with:
+          repository: kdl-org/kdljs
+          ref: bb874a595e6f712950795ecaad62f24fd945f03d
+          path: examples/kdljs
+
+      - name: Set up examples (kdl-php)
+        uses: actions/checkout@v7
+        with:
+          repository: kdl-org/kdl-php
+          ref: 390fdc5ab8e2749feb01a113e8feb028de0861b3
+          path: examples/kdl-php
+
       - name: Parse examples
-        if: runner.os == 'Linux'
-        run: script/parse-examples
+        uses: tree-sitter/parse-action@v5
+        with:
+          files: |-
+            examples/**/*.kdl
+            !examples/**/input/*.kdl
+            !examples/kdljs/test/kdl/esc_normal_illegal.kdl
+            !examples/kdljs/test/kdl/esc_unicode_empty.kdl
+            !examples/kdljs/test/kdl/esc_unicode_incomplete.kdl
+            !examples/kdljs/test/kdl/esc_unicode_invalid.kdl
+            !examples/kdljs/test/kdl/esc_unicode_too_high.kdl
+            !examples/kdljs/test/kdl/esc_unicode_too_long.kdl
+
+  query:
+    name: Validate queries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up repository
+        uses: actions/checkout@v7
+
+      - name: Set up tree-sitter
+        uses: tree-sitter/setup-action/cli@v2
+
+      - name: Build parser
+        run: tree-sitter build
+
+      - name: Set up ts_query_ls
+        run: curl -fL https://github.com/ribru17/ts_query_ls/releases/latest/download/ts_query_ls-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+
+      - name: Check queries
+        run: ./ts_query_ls check -f queries/
